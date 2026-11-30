@@ -1,0 +1,48 @@
+name: Actualizar SueveMente y publicar web
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: author-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Actualizar RSS
+        run: |
+          if ! python3 scripts/update_blog.py; then
+            echo '::warning::RSS no disponible; se conserva el catalogo anterior'
+            python3 scripts/update_blog.py --offline
+          fi
+      - name: Guardar historico
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/articles.json index.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Actualizar catalogo SueveMente'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - name: Preparar sitio
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deploy
